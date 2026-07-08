@@ -27,7 +27,19 @@ const rideSchema = new mongoose.Schema({
   },
   fare: {
     type: Number,
+  },
+  // ADD for OTP
+  otp: {
+  type: String,
+  },
+  otpExpiry: {
+  type: Date,
+  },
+  otpVerified: {
+  type: Boolean,
+  default: false,
   }
+  // OTP E
 }, { timestamps: true });
 
 module.exports = mongoose.model('Ride', rideSchema);

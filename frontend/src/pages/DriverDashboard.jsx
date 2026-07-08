@@ -14,6 +14,7 @@ const DriverDashboard = () => {
   const [isOnline, setIsOnline] = useState(false);
   const [walletBalance, setWalletBalance] = useState(0);
   const [withdrawAmount, setWithdrawAmount] = useState('');
+  const [otp, setOtp] = useState('');
 
   useEffect(() => {
     // Get driver's current location periodically if online
@@ -152,6 +153,60 @@ const DriverDashboard = () => {
     } catch (err) {
       console.error(err);
       alert('Failed to accept ride');
+    }
+  };
+
+  const verifyOtp = async () => {
+  try {
+    const token = JSON.parse(localStorage.getItem('userInfo')).token;
+
+    const res = await fetch('http://localhost:5000/api/rides/verify-otp', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        rideId: currentRide._id,
+        otp: otp,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (res.ok) {
+      setCurrentRide(data.ride);
+      setOtp('');
+      alert(data.message);
+    } else {
+      alert(data.message);
+    }
+  } catch (err) {
+    console.error(err);
+    alert('Failed to verify OTP');
+  }
+};
+
+  const resendOtp = async () => {
+    try {
+      const token = JSON.parse(localStorage.getItem('userInfo')).token;
+
+      const res = await fetch('http://localhost:5000/api/rides/resend-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          rideId: currentRide._id,
+        }),
+      });
+
+      const data = await res.json();
+      alert(data.message);
+    } catch (err) {
+      console.error(err);
+      alert('Failed to resend OTP');
     }
   };
 
@@ -351,14 +406,34 @@ const DriverDashboard = () => {
             </div>
 
             <div className="mt-8 space-y-4">
+              
+            
               {currentRide.status === 'accepted' && (
-                <button
-                  onClick={() => updateRideStatus('ongoing')}
-                  className="w-full py-4 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-2xl font-bold text-lg hover:from-indigo-700 hover:to-violet-700 transition-all active:scale-[0.98] shadow-lg shadow-indigo-200/50"
-                >
-                  Mark as Started
-                </button>
-              )}
+  <div className="space-y-3">
+    <input
+      type="text"
+      placeholder="Enter rider OTP"
+      value={otp}
+      onChange={(e) => setOtp(e.target.value)}
+      maxLength="4"
+      className="w-full p-4 border border-gray-300 rounded-2xl text-center text-2xl font-bold"
+    />
+
+    <button
+      onClick={verifyOtp}
+      disabled={otp.length !== 4}
+      className="w-full py-4 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-2xl font-bold text-lg disabled:opacity-50"
+    >
+      Verify OTP & Start Ride
+    </button>
+    <button
+  onClick={resendOtp}
+  className="w-full py-3 bg-gray-200 text-gray-800 rounded-2xl font-bold hover:bg-gray-300"
+>
+  Resend OTP
+</button>
+  </div>
+)}
               {currentRide.status === 'ongoing' && (
                 <button
                   onClick={() => updateRideStatus('completed')}

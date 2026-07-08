@@ -1,7 +1,18 @@
 const Ride = require('../models/Ride');
 const User = require('../models/User');
 const { getIo, getUserSocket } = require('../socket/socket');
+// OTP
+const nodemailer = require('nodemailer');
 
+const transporter = nodemailer.createTransport({
+  service: 'gmail',
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASS,
+  },
+});
+
+// OTP E
 // Helper to calculate distance in km using Haversine formula
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
   const R = 6371; // Earth's radius in km
@@ -70,12 +81,30 @@ const acceptRide = async (req, res) => {
       return res.status(400).json({ message: 'Ride already accepted or completed' });
     }
 
-    ride.driverId = req.user._id;
-    ride.status = 'accepted';
-    await ride.save();
+    // OTP 
+   ride.driverId = req.user._id;
+   ride.status = 'accepted';
 
-    // Notify the specific rider
-    const io = getIo();
+   const otp = Math.floor(1000 + Math.random() * 9000).toString();
+
+   ride.otp = otp;
+   ride.otpExpiry = new Date(Date.now() + 5 * 60 * 1000);
+   ride.otpVerified = false;
+  //  OTP E
+
+await ride.save();
+
+const rider = await User.findById(ride.riderId);
+
+const info = await transporter.sendMail({
+  from: process.env.EMAIL_USER,
+  to: rider.email,
+  subject: 'Your Ride OTP',
+  text: `Your OTP is ${otp}. It expires in 5 minutes.`,
+});
+
+// Notify the specific rider
+const io = getIo();
     const riderSocketId = getUserSocket(ride.riderId.toString());
     
     if (riderSocketId) {
@@ -188,4 +217,96 @@ const cancelRide = async (req, res) => {
   }
 };
 
-module.exports = { requestRide, acceptRide, updateRideStatus, getCurrentRide, getPendingRides, cancelRide };
+// OTP
+const verifyOtp = async (req, res) => {
+  try {
+    const { rideId, otp } = req.body;
+
+    const ride = await Ride.findById(rideId);
+
+    if (!ride) {
+      return res.status(404).json({ message: 'Ride not found' });
+    }
+
+    if (ride.status !== 'accepted') {
+      return res.status(400).json({ message: 'Ride is not ready to start' });
+    }
+
+    if (new Date() > ride.otpExpiry) {
+      return res.status(400).json({ message: 'OTP expired' });
+    }
+
+    if (otp.toString() !== ride.otp) {
+      return res.status(400).json({ message: 'Invalid OTP' });
+    }
+
+    ride.otpVerified = true;
+    ride.otp = undefined;
+    ride.otpExpiry = undefined;
+    ride.status = 'ongoing';
+
+    await ride.save();
+
+    res.json({
+      message: 'OTP verified. Ride started!',
+      ride,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+// OTP E
+
+const resendOtp = async (req, res) => {
+  try {
+    const { rideId } = req.body;
+
+    const ride = await Ride.findById(rideId);
+
+    if (!ride) {
+      return res.status(404).json({ message: 'Ride not found' });
+    }
+
+    if (ride.status !== 'accepted') {
+      return res.status(400).json({
+        message: 'OTP can only be resent for an accepted ride'
+      });
+    }
+
+    const otp = Math.floor(1000 + Math.random() * 9000).toString();
+
+    ride.otp = otp;
+    ride.otpExpiry = new Date(Date.now() + 5 * 60 * 1000);
+    ride.otpVerified = false;
+
+    await ride.save();
+
+    const rider = await User.findById(ride.riderId);
+
+   const info = await transporter.sendMail({
+  from: process.env.EMAIL_USER,
+  to: rider.email,
+  subject: 'Your New Ride OTP',
+  text: `Your new OTP is ${otp}. It expires in 5 minutes.`,
+});
+
+console.log("Resend OTP sent to:", rider.email);
+console.log("Message ID:", info.messageId);
+
+    res.json({ message: 'New OTP sent to rider email' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+module.exports = {
+  requestRide,
+  acceptRide,
+  updateRideStatus,
+  getCurrentRide,
+  getPendingRides,
+  cancelRide,
+  verifyOtp,
+  resendOtp
+};
+// OTP E
